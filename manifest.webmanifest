@@ -1,0 +1,11 @@
+{
+  "name": "JARVIS AI Glasses Assistant",
+  "short_name": "JARVIS",
+  "description": "Voice-first Gemini assistant for smart glasses.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#050a13",
+  "theme_color": "#050a13",
+  "orientation": "portrait"
+}
