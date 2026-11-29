@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#050a13">
+  <meta name="description" content="Jarvis voice assistant for AI glasses, powered by Gemini.">
+  <title>JARVIS — AI Glasses Assistant</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Jarvis home"><span class="brand-mark">J</span><span>J.A.R.V.I.S.<small>PERSONAL GLASSES ASSISTANT</small></span></a>
+      <div class="top-actions">
+        <span class="connection"><i id="connectionDot"></i><span id="connectionText">STANDBY</span></span>
+        <button class="icon-button" id="settingsButton" aria-label="Settings" title="Settings">⚙</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="eyebrow"><span class="eyebrow-line"></span> GEMINI INTELLIGENCE <span class="eyebrow-line"></span></div>
+      <div class="orb-wrap" id="orbWrap">
+        <div class="orb-ring ring-one"></div><div class="orb-ring ring-two"></div><div class="orb-ring ring-three"></div>
+        <div class="orb-core"><div class="orb-glow"></div><div class="orb-letter">J</div><div class="orb-scan"></div></div>
+        <div class="orb-pulse"></div>
+      </div>
+      <h1 id="mainStatus">Awaiting activation</h1>
+      <p id="subStatus">Say <strong>“Hey Jarvis”</strong> after activating the microphone.</p>
+      <div class="waveform" id="waveform" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <button class="activate-button" id="activateButton"><span class="button-icon">◉</span><span id="activateLabel">ACTIVATE LISTENING</span></button>
+      <p class="privacy-note"><span class="privacy-dot"></span> Wake-word gate active · AI only responds after “Hey Jarvis”</p>
+    </section>
+
+    <section class="conversation-panel">
+      <div class="panel-heading"><div><span class="section-kicker">LIVE SESSION</span><h2>Conversation</h2></div><button class="text-button" id="clearButton">CLEAR SESSION ↗</button></div>
+      <div id="conversation" class="conversation" aria-live="polite">
+        <div class="empty-state" id="emptyState"><span class="empty-icon">⌁</span><p>Your conversation will appear here.</p><small>Try “Hey Jarvis, explain quantum computing.”</small></div>
+      </div>
+      <form id="textForm" class="text-form">
+        <input id="textInput" type="text" autocomplete="off" placeholder="Type a message (wake phrase not required here)..." aria-label="Type a message">
+        <button type="submit" aria-label="Send message">↑</button>
+      </form>
+      <p class="text-hint">Typed messages are sent directly. Voice requests require the wake phrase.</p>
+    </section>
+
+    <footer class="footer"><span>JARVIS CORE <b>•</b> GEMINI API</span><span>BUILT FOR YOUR GLASSES</span></footer>
+  </main>
+
+  <dialog id="settingsDialog" class="settings-dialog">
+    <form method="dialog" class="dialog-head"><div><span class="section-kicker">CONFIGURATION</span><h2>Assistant settings</h2></div><button class="icon-button close-button" aria-label="Close">×</button></form>
+    <div class="settings-content">
+      <label class="field-label" for="apiKey">Gemini API key</label>
+      <div class="key-row"><input id="apiKey" type="password" placeholder="Paste your Gemini API key"><button type="button" id="toggleKey" class="small-button">SHOW</button></div>
+      <p class="field-help">Saved only in this browser on this device. Never put your key in GitHub files or share this device profile. For production use, a protected backend is safer.</p>
+      <div class="setting-actions"><button type="button" id="saveKey" class="primary-small">SAVE KEY</button><button type="button" id="forgetKey" class="small-button danger">FORGET KEY</button></div>
+      <div class="setting-divider"></div>
+      <div class="field-label">Voice output</div>
+      <select id="voiceSelect" class="select-field" aria-label="Assistant voice"><option value="">System default voice</option></select>
+      <label class="field-label" for="speechRate">Speaking speed <span id="rateValue">1.0×</span></label>
+      <input id="speechRate" type="range" min="0.75" max="1.25" step="0.05" value="1">
+      <div class="setting-divider"></div>
+      <div class="panel-heading compact"><div><span class="section-kicker">PHONE INTEGRATION</span><h3>Call contacts</h3></div></div>
+      <p class="field-help">Add contacts so “Hey Jarvis, call Mom” can open your paired phone's dialer. Your phone handles the actual call and Bluetooth audio routing.</p>
+      <form id="contactForm" class="contact-form">
+        <input id="contactName" placeholder="Contact name (e.g. Mom)" required>
+        <input id="contactNumber" type="tel" placeholder="Phone number" required>
+        <button class="primary-small" type="submit">ADD</button>
+      </form>
+      <div id="contactList" class="contact-list"></div>
+      <div class="setting-divider"></div>
+      <button type="button" id="testVoice" class="secondary-button">TEST JARVIS VOICE</button>
+      <p class="field-help" id="capabilityNote"></p>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="./app.js" defer></script>
+</body>
+</html>
