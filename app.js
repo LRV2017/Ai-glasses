@@ -41,7 +41,7 @@
         select.value = devices.some(d => d.deviceId === previous) ? previous : devices[0].deviceId;
         selectedMicId = select.value;
         $("micStatus").textContent = devices.length + " MICROPHONE" + (devices.length === 1 ? "" : "S") + " DETECTED";
-        $("micHelp").textContent = "Select the glasses microphone if it appears in this list.";
+        $("micHelp").textContent = "This list confirms available inputs. Speech recognition follows your browser and phone audio routing.";
       } else {
         $("micStatus").textContent = "NO MICROPHONE FOUND";
         $("micHelp").textContent = "Check Bluetooth pairing and phone microphone permissions, then refresh.";
@@ -63,7 +63,7 @@
     await refreshMicrophones();
     startMicMeter();
     $("micStatus").textContent = "MICROPHONE CONNECTED";
-    $("micHelp").textContent = "Live input detected: " + (track?.label || "Default microphone") + ".";
+    $("micHelp").textContent = "Mic test: " + (track?.label || "Default microphone") + ". Speech recognition uses the browser/phone-selected input route.";
     track?.addEventListener("ended", () => {
       $("micStatus").textContent = "MICROPHONE DISCONNECTED";
       $("micHelp").textContent = "The input ended. Reconnect it and activate listening again.";
