@@ -7,6 +7,7 @@
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null, listening = false, awaitingCommand = false, wakeTimer = null;
   let interactionId = null, busy = false, voices = [], toastTimer = null;
+  let micStream = null, micContext = null, micAnalyser = null, micFrame = null, selectedMicId = "";
   let contacts = readJSON(STORAGE.contacts, []);
 
   function readJSON(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
@@ -22,6 +23,85 @@
     $("toast").textContent = message; $("toast").classList.add("show");
     clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3000);
   }
+
+  async function refreshMicrophones() {
+    const select = $("microphoneSelect");
+    if (!navigator.mediaDevices?.enumerateDevices) {
+      $("micStatus").textContent = "MICROPHONE API UNAVAILABLE";
+      $("micHelp").textContent = "Open this site over HTTPS in a browser that supports microphone access.";
+      return [];
+    }
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput");
+      const previous = selectedMicId || select.value;
+      select.replaceChildren();
+      devices.forEach((device, index) => select.add(new Option(device.label || ("Microphone " + (index + 1)), device.deviceId)));
+      select.disabled = devices.length === 0;
+      if (devices.length) {
+        select.value = devices.some(d => d.deviceId === previous) ? previous : devices[0].deviceId;
+        selectedMicId = select.value;
+        $("micStatus").textContent = devices.length + " MICROPHONE" + (devices.length === 1 ? "" : "S") + " DETECTED";
+        $("micHelp").textContent = "Select the glasses microphone if it appears in this list.";
+      } else {
+        $("micStatus").textContent = "NO MICROPHONE FOUND";
+        $("micHelp").textContent = "Check Bluetooth pairing and phone microphone permissions, then refresh.";
+      }
+      return devices;
+    } catch (error) {
+      $("micStatus").textContent = "DEVICE SCAN FAILED";
+      $("micHelp").textContent = error.message || "The browser could not list audio inputs.";
+      return [];
+    }
+  }
+  async function openMicrophone(deviceId = "") {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error("Microphone access requires HTTPS (or localhost) and a supported browser.");
+    if (micStream) micStream.getTracks().forEach(track => track.stop());
+    const audio = deviceId ? { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true } : { echoCancellation: true, noiseSuppression: true };
+    micStream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+    const track = micStream.getAudioTracks()[0];
+    selectedMicId = track?.getSettings?.().deviceId || deviceId || "";
+    await refreshMicrophones();
+    startMicMeter();
+    $("micStatus").textContent = "MICROPHONE CONNECTED";
+    $("micHelp").textContent = "Live input detected: " + (track?.label || "Default microphone") + ".";
+    track?.addEventListener("ended", () => {
+      $("micStatus").textContent = "MICROPHONE DISCONNECTED";
+      $("micHelp").textContent = "The input ended. Reconnect it and activate listening again.";
+    });
+    return track;
+  }
+  function startMicMeter() {
+    try {
+      micContext?.close();
+      micContext = new (window.AudioContext || window.webkitAudioContext)();
+      micAnalyser = micContext.createAnalyser();
+      micAnalyser.fftSize = 256;
+      micContext.createMediaStreamSource(micStream).connect(micAnalyser);
+      const data = new Uint8Array(micAnalyser.frequencyBinCount);
+      const draw = () => {
+        if (!micAnalyser) return;
+        micAnalyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (const value of data) { const n = (value - 128) / 128; sum += n * n; }
+        const level = Math.min(100, Math.round(Math.sqrt(sum / data.length) * 300));
+        $("micMeterFill").style.width = level + "%";
+        $("micLevelText").textContent = level > 3 ? "INPUT ACTIVE" : "NO SOUND";
+        micFrame = requestAnimationFrame(draw);
+      };
+      if (micContext.state === "suspended") micContext.resume();
+      draw();
+    } catch { $("micLevelText").textContent = "LEVEL METER UNAVAILABLE"; }
+  }
+  function closeMicrophone() {
+    if (micFrame) cancelAnimationFrame(micFrame);
+    micFrame = null; micAnalyser = null;
+    if (micStream) micStream.getTracks().forEach(track => track.stop());
+    micStream = null;
+    if (micContext) { micContext.close().catch(() => {}); micContext = null; }
+    $("micMeterFill").style.width = "0%";
+    $("micLevelText").textContent = "—";
+  }
+
   function addMessage(role, text) {
     $("emptyState")?.remove();
     const el = document.createElement("div"); el.className = "message " + role;
@@ -129,13 +209,30 @@
     clearTimeout(wakeTimer); awaitingCommand = false;
     processCommand(text);
   }
-  function startListening() {
-    if (!SpeechRecognition) {
-      toast("Speech recognition is not supported here. Try Chrome or Edge, or use typed chat.");
-      setStatus("Voice unavailable", "This browser does not support SpeechRecognition. Typed chat still works.");
+  async function startListening() {
+    if (listening) return;
+    try {
+      $("micStatus").textContent = "REQUESTING PERMISSION…";
+      $("micHelp").textContent = "Allow microphone access in the browser prompt.";
+      await openMicrophone(selectedMicId);
+    } catch (error) {
+      const messages = {
+        NotAllowedError: "Microphone permission was denied. Allow this website in browser/site settings.",
+        NotFoundError: "No microphone input is available. Check Bluetooth pairing and whether the phone exposes the glasses microphone.",
+        NotReadableError: "The microphone is busy or unavailable. Close other apps using it and try again.",
+        OverconstrainedError: "That microphone is no longer available. Refresh the list and choose another input."
+      };
+      $("micStatus").textContent = "MICROPHONE ERROR";
+      $("micHelp").textContent = messages[error.name] || error.message || "Could not open microphone.";
+      toast($("micHelp").textContent);
       return;
     }
-    if (listening) return;
+    if (!SpeechRecognition) {
+      $("micStatus").textContent = "MICROPHONE WORKS · VOICE RECOGNITION UNSUPPORTED";
+      $("micHelp").textContent = "The browser can access your mic, but does not provide Web Speech recognition. Try a supported browser.";
+      toast("Microphone detected, but speech recognition is unsupported in this browser.");
+      return;
+    }
     recognition = new SpeechRecognition();
     recognition.lang = "en-US"; recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
     recognition.onresult = event => {
@@ -161,10 +258,28 @@
     listening = false; awaitingCommand = false; clearTimeout(wakeTimer);
     $("activateButton").classList.remove("active"); $("activateLabel").textContent = "ACTIVATE LISTENING";
     try { recognition?.stop(); } catch {}
+    closeMicrophone();
+    $("micStatus").textContent = "MICROPHONE RELEASED";
+    $("micHelp").textContent = "Activate listening to reconnect the microphone.";
     setStatus("Standby", "Activate listening when you're ready.");
   }
 
   $("activateButton").addEventListener("click", () => listening ? stopListening() : startListening());
+  $("refreshMic").addEventListener("click", async () => {
+    try {
+      if (!micStream) await openMicrophone(selectedMicId);
+      else await refreshMicrophones();
+      toast("Microphone list refreshed.");
+    } catch (error) { toast(error.message || "Could not access microphone."); }
+  });
+  $("microphoneSelect").addEventListener("change", async event => {
+    selectedMicId = event.target.value;
+    if (micStream) {
+      try { await openMicrophone(selectedMicId); toast("Microphone input changed."); }
+      catch (error) { toast(error.message || "Could not switch microphone."); }
+    }
+  });
+  if (navigator.mediaDevices?.addEventListener) navigator.mediaDevices.addEventListener("devicechange", () => refreshMicrophones());
   $("settingsButton").addEventListener("click", () => { $("apiKey").value = getKey(); renderContacts(); $("settingsDialog").showModal(); });
   $("toggleKey").addEventListener("click", () => { const input = $("apiKey"); input.type = input.type === "password" ? "text" : "password"; $("toggleKey").textContent = input.type === "password" ? "SHOW" : "HIDE"; });
   $("saveKey").addEventListener("click", () => { const key = $("apiKey").value.trim(); if (!key) return toast("Paste a Gemini API key first."); localStorage.setItem(STORAGE.key, key); toast("Gemini key saved on this device."); });
